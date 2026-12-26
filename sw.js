@@ -1,5 +1,5 @@
 // Service worker sederhana: aplikasi bisa dipasang & halaman utama tetap terbuka saat sinyal buruk
-const CACHE = 'checklist-basmalah-v1';
+const CACHE = 'checklist-basmalah-v2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
