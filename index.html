@@ -158,7 +158,7 @@
       #basmalah-app-root:not(.force-mobile-view) .mobile-header,
       #basmalah-app-root:not(.force-mobile-view) .mobile-bottom-nav { display: none; }
       #basmalah-app-root:not(.force-mobile-view) .app-main-area {
-        padding-left: 14rem;
+        padding-left: 12.5rem;
         padding-top: 3.5rem;
         padding-bottom: 2.5rem;
         transition: padding-left 0.22s ease;
@@ -403,6 +403,24 @@
     /* Sidebar lebih ramping */
     #basmalah-app-root .desktop-sidebar{font-size:.8rem}
     #basmalah-app-root .desktop-sidebar button,#basmalah-app-root .desktop-sidebar a{font-size:.78rem}
+    .desktop-sidebar{width:12.5rem;transition:width .22s ease}
+    #basmalah-app-root.sidebar-rail .desktop-sidebar{width:4.5rem}
+    @media (min-width:768px){#basmalah-app-root.sidebar-rail:not(.force-mobile-view) .app-main-area{padding-left:4.5rem}}
+    /* ===== Sidebar ikon + menu melayang ===== */
+    .nav-rail-btn{width:2.9rem;height:2.9rem;border-radius:1rem;display:flex;align-items:center;justify-content:center;color:#d1fae5;background:transparent;transition:transform .15s cubic-bezier(.3,1.6,.5,1),background .15s,color .15s;-webkit-tap-highlight-color:transparent}
+    .nav-rail-btn:hover,.nav-rail-btn.hovered{background:rgba(255,255,255,.16);color:#fff;transform:scale(1.08)}
+    .nav-rail-btn:active{transform:scale(.92)}
+    .nav-rail-btn.active{background:#4ade80;color:#052e16;box-shadow:0 6px 14px -4px rgba(74,222,128,.7)}
+    #nav-fly{position:fixed;z-index:70;min-width:14.5rem;max-width:18rem;display:none;background:#166534;border-radius:1.1rem;box-shadow:0 18px 40px -10px rgba(2,44,34,.6);padding:.35rem;border:1px solid rgba(255,255,255,.12)}
+    #nav-fly.open{display:block;animation:navFlyIn .16s ease-out}
+    @keyframes navFlyIn{from{opacity:0;transform:translateX(-8px) scale(.97)}to{opacity:1;transform:none}}
+    .nav-fly-head{width:100%;display:flex;align-items:center;gap:.65rem;padding:.7rem .9rem;border-radius:.85rem;background:#2eb365;color:#fff;font-weight:800;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;text-align:left}
+    .nav-fly-list{padding:.35rem .15rem .2rem;display:flex;flex-direction:column;gap:.1rem;max-height:70vh;overflow-y:auto}
+    .nav-fly-item{width:100%;display:flex;align-items:center;gap:.7rem;padding:.55rem .75rem;border-radius:.7rem;color:#ecfdf5;font-size:.8rem;font-weight:600;text-align:left;transition:background .12s,transform .12s}
+    .nav-fly-item:hover{background:rgba(255,255,255,.14)}
+    .nav-fly-item:active{transform:scale(.97)}
+    .nav-fly-item.act{background:rgba(255,255,255,.2);font-weight:800}
+    .nav-fly-item.danger{color:#fecaca}
     /* ===== Sidebar collapsible ===== */
     .nav-panel{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s ease}
     .nav-panel>div{overflow:hidden;min-height:0;visibility:hidden;transition:visibility 0s linear .28s}
@@ -700,6 +718,7 @@
       viewMode: 'auto',
       darkMode: false,
       sidebarHidden: false,
+      sidebarRail: true,
       profileMenuOpen: false,
       mobileDrawerOpen: false,
       scheduleSubTab: 'sif',
@@ -1806,12 +1825,12 @@
       saveNavOpen(); syncNavDOM();
     };
 
-    function renderSidebarNavHTML() {
+    function renderSidebarFullHTML() {
       initNavOpen();
       const tree = getNavTree();
       const hasGroups = tree.some(n => n.type === 'group');
       const topBar = hasGroups ? `<div class="flex justify-end px-1 -mb-0.5"><button type="button" id="nav-toggle-all" onclick="toggleAllNavGroups()" class="text-[11px] font-bold text-emerald-100/80 hover:text-white underline-offset-2 hover:underline">${navAllOpen() ? 'Tutup semua' : 'Buka semua'}</button></div>` : '';
-      return topBar + tree.map(n => {
+      return '<div class="p-3 space-y-1.5">' + topBar + tree.map(n => {
         if (n.type === 'item') {
           const active = state.activeNav === n.id;
           return `
@@ -1853,12 +1872,78 @@
               </div>
             </div></div>
           </div>`;
-      }).join('');
+      }).join('') + '</div>';
     }
 
+    function renderSidebarNavHTML() {
+      if (!state.sidebarRail) return renderSidebarFullHTML();
+      const tree = getNavTree();
+      return `<div class="flex flex-col items-center gap-2.5 py-3">` + tree.map(n => {
+        const isGroup = n.type === 'group';
+        const active = isGroup ? n.items.some(i => i.id === state.activeNav) : state.activeNav === n.id;
+        return `<button type="button" data-fly-btn="${n.id}" aria-label="${n.label}" class="nav-rail-btn ${active ? 'active' : ''}"
+          onmouseenter="navFlyHover('${n.id}', this)" onmouseleave="navFlyLeave()"
+          onclick="navFlyClick('${n.id}', this)">
+          <i data-lucide="${n.icon}" class="w-5 h-5"></i>
+        </button>`;
+      }).join('') + `</div>`;
+    }
+
+    // ---------- Menu bergaya ikon: nama menu muncul saat disorot / disentuh ----------
+    window._navFly = { id: null, timer: null, btn: null };
+    function navFlyEl() { return document.getElementById('nav-fly'); }
+    window.hideNavFly = function() {
+      const el = navFlyEl(); if (el) el.classList.remove('open');
+      document.querySelectorAll('.nav-rail-btn.hovered').forEach(b => b.classList.remove('hovered'));
+      window._navFly.id = null;
+    };
+    window.showNavFly = function(id, btn) {
+      clearTimeout(window._navFly.timer);
+      const n = getNavTree().find(x => x.id === id); const el = navFlyEl();
+      if (!n || !el) return;
+      const isGroup = n.type === 'group';
+      const item = (i, isAct) => `<button type="button" onclick="navFlyGo('${i.id}')" class="nav-fly-item ${isAct ? 'act' : ''}"><i data-lucide="${i.icon || 'circle'}" class="w-4 h-4 shrink-0"></i><span>${i.label}</span></button>`;
+      const extra = (id === 'sistem') ? `
+        <button type="button" onclick="hideNavFly(); triggerPwaInstall()" class="nav-fly-item"><i data-lucide="download" class="w-4 h-4 shrink-0"></i><span>Pasang Aplikasi (PWA)</span></button>
+        <button type="button" onclick="hideNavFly(); toggleViewportMode()" class="nav-fly-item"><i data-lucide="smartphone" class="w-4 h-4 shrink-0"></i><span>Pratinjau Tampilan HP</span></button>
+        <button type="button" onclick="hideNavFly(); handleLogout()" class="nav-fly-item danger"><i data-lucide="log-out" class="w-4 h-4 shrink-0"></i><span>Keluar</span></button>` : '';
+      el.innerHTML = `
+        <button type="button" class="nav-fly-head" ${isGroup ? '' : `onclick="navFlyGo('${n.id}')"`}><i data-lucide="${n.icon}" class="w-4 h-4 shrink-0"></i><span>${n.label}</span></button>
+        ${isGroup ? `<div class="nav-fly-list">${n.items.map(i => item(i, i.id === state.activeNav)).join('')}${extra}</div>` : ''}`;
+      document.querySelectorAll('.nav-rail-btn.hovered').forEach(b => b.classList.remove('hovered'));
+      btn.classList.add('hovered');
+      el.classList.add('open');
+      const r = btn.getBoundingClientRect();
+      el.style.left = (r.right + 10) + 'px';
+      el.style.top = Math.max(8, Math.min(r.top, window.innerHeight - el.offsetHeight - 8)) + 'px';
+      window._navFly.id = id; window._navFly.btn = btn;
+      if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+    };
+    window.navFlyHover = function(id, btn) { if (window.matchMedia('(hover:hover)').matches) showNavFly(id, btn); };
+    window.navFlyLeave = function() { clearTimeout(window._navFly.timer); window._navFly.timer = setTimeout(hideNavFly, 220); };
+    window.navFlyClick = function(id, btn) {
+      const n = getNavTree().find(x => x.id === id); if (!n) return;
+      if (n.type !== 'group') { hideNavFly(); setNav(id); return; }
+      if (window._navFly.id === id && !window.matchMedia('(hover:hover)').matches) { hideNavFly(); return; }
+      showNavFly(id, btn);
+    };
+    window.navFlyGo = function(id) { hideNavFly(); setNav(id); };
+    document.addEventListener('click', (e) => {
+      if (!window._navFly.id) return;
+      if (e.target.closest && (e.target.closest('.nav-rail-btn') || e.target.closest('#nav-fly'))) return;
+      hideNavFly();
+    });
+    document.addEventListener('mouseover', (e) => {
+      if (e.target.closest && e.target.closest('#nav-fly')) clearTimeout(window._navFly.timer);
+    });
+    document.addEventListener('mouseout', (e) => {
+      if (e.target.closest && e.target.closest('#nav-fly') && !(e.relatedTarget && e.relatedTarget.closest && (e.relatedTarget.closest('#nav-fly') || e.relatedTarget.closest('.nav-rail-btn')))) navFlyLeave();
+    });
+
     window.toggleSidebar = function() {
-      state.sidebarHidden = !state.sidebarHidden;
-      try { localStorage.setItem('basmalah_sidebar_hidden', state.sidebarHidden ? '1' : '0'); } catch (e) {}
+      state.sidebarRail = !state.sidebarRail;
+      try { localStorage.setItem('basmalah_sidebar_rail', state.sidebarRail ? '1' : '0'); } catch (e) {}
+      if (window.hideNavFly) hideNavFly();
       renderApp();
     };
 
@@ -6357,6 +6442,7 @@ function renderGeneratorBarcode() {
       else root.classList.remove('force-mobile-view');
 
       root.classList.toggle('sidebar-hidden', Boolean(state.sidebarHidden));
+      root.classList.toggle('sidebar-rail', Boolean(state.sidebarRail));
       if (state.currentUser && !_sessSaved) saveSession();
 
       if (state.darkMode) root.classList.add('dark-mode');
@@ -6416,7 +6502,7 @@ function renderGeneratorBarcode() {
         <div class="app-shell-container min-h-screen flex flex-col">
           <div class="desktop-topbar glass-nav fixed top-0 left-0 right-0 z-50 h-14 border-b px-4 items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <button type="button" onclick="toggleSidebar()" class="menu-touch-anim w-9 h-9 rounded-xl hover:bg-slate-100 text-slate-700 flex items-center justify-center shrink-0" title="${state.sidebarHidden ? 'Tampilkan menu' : 'Sembunyikan menu'}" aria-label="Buka / tutup menu samping">
+              <button type="button" onclick="toggleSidebar()" class="menu-touch-anim w-9 h-9 rounded-xl hover:bg-slate-100 text-slate-700 flex items-center justify-center shrink-0" title="${state.sidebarRail ? 'Perluas menu (tampil dengan nama)' : 'Ciutkan menu jadi ikon'}" aria-label="Buka / tutup menu samping">
                 <i data-lucide="menu" class="w-5 h-5"></i>
               </button>
               <div onclick="goHome()" role="button" tabindex="0" title="Kembali ke Dashboard" class="flex items-center gap-3 min-w-0 cursor-pointer select-none">
@@ -6433,16 +6519,17 @@ function renderGeneratorBarcode() {
             ${renderTopStatusBarHTML()}
           </div>
 
-          <aside class="desktop-sidebar flex-col fixed left-0 z-40 text-white" style="top:3.5rem;bottom:0;width:14rem;background:linear-gradient(180deg,#166534 0%,#14532d 45%,#0f3d22 100%);box-shadow:4px 0 24px -8px rgba(2,44,34,0.45);">
+          <aside class="desktop-sidebar flex-col fixed left-0 z-40 text-white" style="top:3.5rem;bottom:0;background:linear-gradient(180deg,#166534 0%,#14532d 45%,#0f3d22 100%);box-shadow:4px 0 24px -8px rgba(2,44,34,0.45);">
             ${IS_PREVIEW ? `
               <div class="mx-4 mt-3 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-[11px] font-bold text-center border border-amber-200">
                 MODE PREVIEW (IN-MEMORY)
               </div>
             ` : ''}
 
-            <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+            <nav class="flex-1 overflow-y-auto overflow-x-hidden" style="scrollbar-width:none">
               ${renderSidebarNavHTML()}
             </nav>
+            <div id="nav-fly"></div>
 
           </aside>
 
@@ -7371,6 +7458,7 @@ function renderGeneratorBarcode() {
     window.rpSigned = rpSigned;
     state.productMaster = loadProductMasterLocal();
     try { state.sidebarHidden = localStorage.getItem('basmalah_sidebar_hidden') === '1'; } catch (e) {}
+    try { const _r = localStorage.getItem('basmalah_sidebar_rail'); if (_r !== null) state.sidebarRail = _r === '1'; } catch (e) {}
     restoreSession();
     bindFirestoreListeners();
     renderApp();

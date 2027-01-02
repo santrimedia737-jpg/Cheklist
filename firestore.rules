@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Admin = login email Firebase Auth. Karyawan/KTB login NIK (tanpa Firebase Auth),
+    // jadi koleksi operasional harus bisa ditulis tanpa request.auth.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    // Karyawan & pembagian rak (INI yang menyebabkan error di Master Aplikasi)
+    match /users/{nik} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAdmin();
+    }
+
+    // Data kerja harian
+    match /daily_checklists/{id}  { allow read, write: if true; }
+    match /weekly_checklists/{id} { allow read, write: if true; }
+    match /opname_records/{id}    { allow read, write: if true; }
+    match /schedules/{id}         { allow read, write: if true; }
+    match /assessments/{id}       { allow read, write: if true; }
+    match /leave_requests/{id}    { allow read, write: if true; }
+    match /notifications/{id}     { allow read, write: if true; }
+    match /label_drafts/{id}      { allow read, write: if true; }
+
+    // Pengaturan, hak akses jabatan, master produk
+    match /settings/{id}          { allow read, write: if true; }
+
+    // Koleksi lain yang dipakai aplikasi
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}
